@@ -46,6 +46,9 @@ data:
   pominąć polem „Wyślij mimo warunku”.
 - Sterowanie ładowaniem: włącznik zasilania tabletu włączany przy baterii poniżej progu,
   wyłączany powyżej progu, włączany też po 15 minutach bez połączenia z tabletem.
+- Limit czasu ładowania (pole „Maks. czas ładowania”, domyślnie 6 h, 0 - bez limitu):
+  zasilacz włączony dłużej zostaje wyłączony, a przez 1 godzinę centrum go nie włącza
+  (ani progiem baterii, ani po braku połączenia). Czas włączenia liczony z HA.
 
 ## Porty
 

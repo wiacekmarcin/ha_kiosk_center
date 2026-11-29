@@ -7,7 +7,7 @@ import json
 import logging
 import time
 from collections import deque
-from datetime import datetime
+from datetime import datetime, timezone
 
 from . import audio
 from .protocol import STATUS_SECONDS, TIMEOUT_SECONDS, ProtocolError, encode, read_frame
@@ -15,9 +15,10 @@ from .store import AUDIO_FORMATS, ConfigError
 
 _LOG = logging.getLogger(__name__)
 
-VERSION = "0.1.3"
+VERSION = "0.1.4"
 HELLO_TIMEOUT = 15
 OFFLINE_POWER_ON = 15 * 60      # s bez połączenia: włącz zasilanie tabletu (rozładowany?)
+CHARGE_PAUSE = 60 * 60          # s przerwy po wyłączeniu zasilacza przez limit czasu ładowania
 SAVE_SECONDS = 300
 HISTORY = 30
 
@@ -86,6 +87,7 @@ class Center:
         self.offline_since: dict[str, float] = {}
         self.switch_sent: dict[str, tuple] = {}   # tid -> (stan, czas) ostatniego polecenia
         self.charger_sent: dict[str, tuple] = {}  # tid -> (moc, energia) ostatnio wysłane
+        self.charge_block_until: dict[str, float] = {}  # tid -> koniec przerwy po limicie ładowania
         self._bg: set = set()                     # zadania wysyłki w tle
         self.history = deque(maxlen=HISTORY)    # ostatnie wiadomości (panel)
         self._server = None
@@ -427,6 +429,8 @@ class Center:
         t = self.store.tablets.get(tid)
         if not t or not t["switch_entity"]:
             return
+        if on and time.monotonic() < self.charge_block_until.get(tid, 0):
+            return                      # przerwa po limicie czasu ładowania (_charge_limit)
         want = "on" if on else "off"
         if self.ha.state(t["switch_entity"]) == want:
             return
@@ -452,6 +456,30 @@ class Center:
         elif t["charge_off_above"] and battery >= t["charge_off_above"]:
             await self._switch(tid, False, f"bateria {battery}%")
 
+    async def _charge_limit(self, tid: str):
+        """Zasilacz tabletu włączony dłużej niż charge_max_hours (0 - bez limitu) ->
+        wyłączenie i przerwa CHARGE_PAUSE s, w której centrum go nie włącza (ani progiem
+        baterii, ani po braku połączenia). Czas włączenia z last_changed encji w HA -
+        przetrwa restart dodatku."""
+        t = self.store.tablets.get(tid)
+        if not t or not t["switch_entity"] or not t.get("charge_max_hours"):
+            return
+        s = self.ha.states.get(t["switch_entity"])
+        if not s or s.get("state") != "on" or not s.get("last_changed"):
+            return
+        try:
+            since = datetime.fromisoformat(str(s["last_changed"]).replace("Z", "+00:00"))
+        except ValueError:
+            return
+        if since.tzinfo is None:
+            since = since.replace(tzinfo=timezone.utc)
+        hours = (datetime.now(timezone.utc) - since).total_seconds() / 3600
+        if hours < t["charge_max_hours"]:
+            return
+        self.charge_block_until[tid] = time.monotonic() + CHARGE_PAUSE
+        await self._switch(tid, False, f"włączony {hours:.1f} h - limit {t['charge_max_hours']} h, "
+                                       f"przerwa {CHARGE_PAUSE // 60} min")
+
     def _on_ha_state(self, entity_id, new_state):
         self.energy.on_state(entity_id, new_state)
         for tid in list(self.energy.changed):
@@ -470,6 +498,8 @@ class Center:
             for tid, since in list(self.offline_since.items()):
                 if tid in self.store.tablets and now - since > OFFLINE_POWER_ON:
                     await self._switch(tid, True, "brak połączenia")
+            for tid in list(self.store.tablets):
+                await self._charge_limit(tid)
             self.energy.tick()
             for tid in list(self.energy.changed):
                 self.publish(tid)

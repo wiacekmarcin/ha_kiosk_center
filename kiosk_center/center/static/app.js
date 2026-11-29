@@ -145,10 +145,10 @@ async function loadEntities() {
 // --- formularz tabletu --------------------------------------------------------------------------
 function openForm(id) {
   const f = $("#tablet-form");
-  const t = id ? state.tablets.find((x) => x.id === id) : {voice: true, audio_format: "m4a", charge_on_below: 30, charge_off_above: 90};
+  const t = id ? state.tablets.find((x) => x.id === id) : {voice: true, audio_format: "m4a", charge_on_below: 30, charge_off_above: 90, charge_max_hours: 6};
   editing = id || "";
   $("#form-title").textContent = id ? `Tablet: ${t.name}` : "Nowy tablet";
-  ["name", "ip", "place", "model", "power_entity", "energy_entity", "switch_entity", "charge_on_below", "charge_off_above"]
+  ["name", "ip", "place", "model", "power_entity", "energy_entity", "switch_entity", "charge_on_below", "charge_off_above", "charge_max_hours"]
     .forEach((k) => { f[k].value = t[k] ?? ""; });
   f.audio_format.value = t.audio_format || "m4a";
   f.voice.checked = !!t.voice;
@@ -166,6 +166,7 @@ $("#tablet-form").addEventListener("submit", async (ev) => {
   data.voice = f.voice.checked;
   data.charge_on_below = Number(f.charge_on_below.value || 0);
   data.charge_off_above = Number(f.charge_off_above.value || 0);
+  data.charge_max_hours = Number(f.charge_max_hours.value || 0);
   try {
     await api(editing ? `api/tablets/${encodeURIComponent(editing)}` : "api/tablets", {
       method: editing ? "PUT" : "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)});

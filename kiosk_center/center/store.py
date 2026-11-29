@@ -42,6 +42,7 @@ DEFAULT_TABLET = {
     "switch_entity": "",        # opcjonalnie: włącznik zasilania (ładowarki) tabletu
     "charge_on_below": 30,      # % baterii: włącz ładowanie (0 - bez sterowania)
     "charge_off_above": 90,     # % baterii: wyłącz ładowanie (0 - bez sterowania)
+    "charge_max_hours": 6,      # h: zasilacz włączony dłużej - wyłączenie i 1 h przerwy (0 - bez limitu)
 }
 
 ENTITY_RE = re.compile(r"^[a-z_]+\.[a-z0-9_]+$")
@@ -132,6 +133,10 @@ class Store:
         if t["charge_on_below"] and t["charge_off_above"] \
                 and t["charge_on_below"] >= t["charge_off_above"]:
             raise ConfigError("Próg włączenia ładowania musi być niższy niż próg wyłączenia")
+        try:
+            t["charge_max_hours"] = max(0, min(48, int(t["charge_max_hours"] or 0)))
+        except (TypeError, ValueError):
+            raise ConfigError("Maks. czas ładowania to liczba godzin 0-48") from None
         for other in self.tablets.values():
             if other["id"] == current_id:
                 continue

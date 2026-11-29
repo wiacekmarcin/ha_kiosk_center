@@ -76,8 +76,9 @@
       <label>Włącznik zasilania<input name="switch_entity" list="dl-switch" placeholder="switch.charger_1"></label>
       <label>Włącz ładowanie poniżej (%)<input name="charge_on_below" type="number" min="0" max="100"></label>
       <label>Wyłącz ładowanie powyżej (%)<input name="charge_off_above" type="number" min="0" max="100"></label>
+      <label>Maks. czas ładowania (h)<input name="charge_max_hours" type="number" min="0" max="48"></label>
     </div>
-    <p class="muted">Progi 0 - bez sterowania włącznikiem. Bez połączenia z tabletem przez 15 minut włącznik zostaje włączony (tablet mógł się rozładować).</p>
+    <p class="muted">Progi 0 - bez sterowania włącznikiem. Bez połączenia z tabletem przez 15 minut włącznik zostaje włączony (tablet mógł się rozładować). Zasilacz włączony dłużej niż maks. czas ładowania zostaje wyłączony, a przez 1 godzinę centrum go nie włącza (0 h - bez limitu).</p>
     <div class="row space">
       <span id="form-error" class="error"></span>
       <span><button type="button" id="form-cancel">Anuluj</button> <button type="submit" class="primary">Zapisz</button></span>
