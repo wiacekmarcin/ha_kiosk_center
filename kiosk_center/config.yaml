@@ -1,5 +1,5 @@
 name: Kiosk Center
-version: "0.1.4"
+version: "0.1.5"
 slug: kiosk_center
 description: Zarządzanie tabletami kiosku - wiadomości głosowe, komunikaty, gry, bateria i energia ładowania
 url: https://github.com/wiacekmarcin/ha_kiosk_center

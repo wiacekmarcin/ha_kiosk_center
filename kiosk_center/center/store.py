@@ -12,6 +12,7 @@ from pathlib import Path
 _LOG = logging.getLogger(__name__)
 
 AUDIO_FORMATS = {               # format pliku dla tabletu -> opis w panelu
+    "auto": "Automatycznie (zgłoszony przez tablet)",
     "m4a": "M4A (AAC) - Android, iOS",
     "mp3": "MP3",
     "ogg": "OGG (Vorbis)",
@@ -36,7 +37,7 @@ DEFAULT_TABLET = {
     "place": "",
     "model": "",
     "voice": True,              # odczytywanie komunikatów głosowych (wysyłka do wszystkich)
-    "audio_format": "m4a",
+    "audio_format": "auto",     # "auto" - pierwszy format z listy, którą tablet podaje w hello
     "power_entity": "",         # opcjonalnie: moc gniazdka ładowarki (W)
     "energy_entity": "",        # opcjonalnie: licznik energii gniazdka (kWh albo Wh)
     "switch_entity": "",        # opcjonalnie: włącznik zasilania (ładowarki) tabletu
@@ -81,10 +82,19 @@ class Store:
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
             self.settings.update(data.get("settings", {}))
+            # do 0.1.4 tablet nie zgłaszał formatów, więc każdy dostawał "m4a" - od 0.1.5
+            # te wpisy przechodzą jednorazowo na "auto" (tablet bez listy nadal dostaje m4a)
+            migrate = not self.settings.get("audio_auto")
             for tid, t in data.get("tablets", {}).items():
-                self.tablets[tid] = {**DEFAULT_TABLET, **t, "id": tid}
+                t = {**DEFAULT_TABLET, **t, "id": tid}
+                if migrate and t["audio_format"] == "m4a":
+                    t["audio_format"] = "auto"
+                self.tablets[tid] = t
+            if migrate:
+                self.settings["audio_auto"] = True
+                self.save()
         except FileNotFoundError:
-            pass
+            self.settings["audio_auto"] = True     # nowa konfiguracja - bez migracji
         except (OSError, ValueError) as e:
             _LOG.error("Nie udało się wczytać %s: %s", self.path, e)
         try:

@@ -15,7 +15,7 @@ from .store import AUDIO_FORMATS, ConfigError
 
 _LOG = logging.getLogger(__name__)
 
-VERSION = "0.1.4"
+VERSION = "0.1.5"
 HELLO_TIMEOUT = 15
 OFFLINE_POWER_ON = 15 * 60      # s bez połączenia: włącz zasilanie tabletu (rozładowany?)
 CHARGE_PAUSE = 60 * 60          # s przerwy po wyłączeniu zasilacza przez limit czasu ładowania
@@ -24,12 +24,22 @@ HISTORY = 30
 
 
 def _audio_format_for_hello(hello: dict) -> str:
+    """Pierwszy znany format z listy, którą tablet podał w hello (od najlepszego);
+    tablet bez listy (starsze wersje) - m4a."""
     formats = hello.get("formats")
     if isinstance(formats, list):
         for fmt in formats:
-            if isinstance(fmt, str) and fmt in AUDIO_FORMATS:
+            if isinstance(fmt, str) and fmt in AUDIO_FORMATS and fmt != "auto":
                 return fmt
     return "m4a"
+
+
+def resolve_audio_format(tablet: dict, hello: dict | None) -> str:
+    """Format pliku dla tabletu: wybrany w panelu albo, przy "auto", zgłoszony przez tablet."""
+    fmt = tablet.get("audio_format", "auto")
+    if fmt == "auto":
+        return _audio_format_for_hello(hello or {})
+    return fmt
 
 
 def now_text() -> str:
@@ -129,6 +139,8 @@ class Center:
                 "charging": st.get("charging"), "temperature": st.get("temperature"),
                 "version": (conn.hello.get("version") if conn else st.get("version")),
                 "app": conn.hello.get("app") if conn else None,
+                # format, w którym tablet dostaje teraz dźwięk (przy "auto" - zgłoszony przez tablet)
+                "audio_format_used": resolve_audio_format(t, conn.hello if conn else None),
                 "power": self.energy.power(tid), "energy": self.energy.kwh(tid),
                 "switch": self.ha.state(t["switch_entity"]) if t["switch_entity"] else None,
                 "last_seen": st.get("time")}
@@ -173,7 +185,7 @@ class Center:
                 if self.store.by_name(name):
                     name = f"{name} ({ip})"
                 t = self.store.add({"name": name, "ip": ip, "model": str(hello.get("model", ""))[:40],
-                                    "audio_format": _audio_format_for_hello(hello)})
+                                    "audio_format": "auto"})
                 _LOG.info("Nowy tablet %s (%s) dodany do konfiguracji", t["name"], ip)
                 if self.mqtt:
                     self.mqtt.discover([t])
@@ -328,7 +340,7 @@ class Center:
 
         async def one(conn):
             t = self.store.tablets.get(conn.tid, {})
-            fmt = t.get("audio_format", "m4a")
+            fmt = resolve_audio_format(t, conn.hello)
             try:
                 if converted is not None:
                     data, duration = await converted.get(fmt)
@@ -345,7 +357,7 @@ class Center:
     async def send_voice(self, source: str, data: bytes, mime: str, to=None, exclude=None,
                          force=False) -> dict:
         targets, skipped = self._recipients(to, exclude, force)
-        conv = audio.Converted(data, audio.ext_for(mime))
+        conv = audio.Converted(data, audio.ext_for(mime), clean=True)
         header = {"type": "voice", "from": source, "time": now_text()}
         sent, errors = await self._deliver(targets, header, conv)
         report = {"ok": bool(sent), "sent": sent, "skipped": skipped + errors}

@@ -119,8 +119,11 @@ async def main():
         lustro = Tablet("Lustro", "127.0.0.4", formats=("mp3",))
         await lustro.connect()
         lt = store.by_name("Lustro")
-        check(lt and lt["ip"] == "127.0.0.4" and lt["audio_format"] == "mp3"
-              and lt["voice"], f"Lustro dodane z MP3 i odbiorem komunikatów: {lt}")
+        # od 0.1.5 nowy tablet ma "auto", a format bierze się z listy z hello
+        used = center.tablet_view(lt)["audio_format_used"] if lt else None
+        check(lt and lt["ip"] == "127.0.0.4" and lt["audio_format"] == "auto" and used == "mp3"
+              and lt["voice"], f"Lustro dodane z formatem auto (MP3) i odbiorem komunikatów: "
+              f"{lt}, używany {used}")
         if lt:
             store.update(lt["id"], {"voice": False})
 

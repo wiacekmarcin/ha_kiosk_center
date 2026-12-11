@@ -109,7 +109,7 @@ function renderTablets() {
 function renderConfig() {
   $("#cfg-tablets").innerHTML = state.tablets.map((t) => `<tr>
     <td>${esc(t.name)}</td><td>${esc(t.ip)}</td><td>${esc(t.place)}</td><td>${esc(t.model)}</td>
-    <td>${t.voice ? "tak" : "nie"}</td><td>${esc(t.audio_format)}</td>
+    <td>${t.voice ? "tak" : "nie"}</td><td>${t.audio_format === "auto" ? `auto (${esc(t.audio_format_used || "m4a")})` : esc(t.audio_format)}</td>
     <td><button type="button" data-edit="${esc(t.id)}">Edytuj</button>
         <button type="button" class="danger" data-del="${esc(t.id)}">Usuń</button></td></tr>`).join("");
   document.querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", () => openForm(b.dataset.edit)));
@@ -145,12 +145,12 @@ async function loadEntities() {
 // --- formularz tabletu --------------------------------------------------------------------------
 function openForm(id) {
   const f = $("#tablet-form");
-  const t = id ? state.tablets.find((x) => x.id === id) : {voice: true, audio_format: "m4a", charge_on_below: 30, charge_off_above: 90, charge_max_hours: 6};
+  const t = id ? state.tablets.find((x) => x.id === id) : {voice: true, audio_format: "auto", charge_on_below: 30, charge_off_above: 90, charge_max_hours: 6};
   editing = id || "";
   $("#form-title").textContent = id ? `Tablet: ${t.name}` : "Nowy tablet";
   ["name", "ip", "place", "model", "power_entity", "energy_entity", "switch_entity", "charge_on_below", "charge_off_above", "charge_max_hours"]
     .forEach((k) => { f[k].value = t[k] ?? ""; });
-  f.audio_format.value = t.audio_format || "m4a";
+  f.audio_format.value = t.audio_format || "auto";
   f.voice.checked = !!t.voice;
   $("#form-error").textContent = "";
   f.classList.remove("hidden");
