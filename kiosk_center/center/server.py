@@ -10,12 +10,13 @@ from collections import deque
 from datetime import datetime, timezone
 
 from . import audio
+from .games import GameLobby
 from .protocol import STATUS_SECONDS, TIMEOUT_SECONDS, ProtocolError, encode, read_frame
 from .store import AUDIO_FORMATS, ConfigError
 
 _LOG = logging.getLogger(__name__)
 
-VERSION = "0.1.5"
+VERSION = "0.1.6"
 HELLO_TIMEOUT = 15
 OFFLINE_POWER_ON = 15 * 60      # s bez połączenia: włącz zasilanie tabletu (rozładowany?)
 CHARGE_PAUSE = 60 * 60          # s przerwy po wyłączeniu zasilacza przez limit czasu ładowania
@@ -92,6 +93,7 @@ class Center:
         self.store, self.ha, self.energy, self.mqtt = store, ha, energy, mqtt
         self.tcp_port, self.udp_port = tcp_port, udp_port
         self.ntp_server = str(ntp_server).strip() or "pool.ntp.org"
+        self.lobby = GameLobby()                 # kolejka graczy gier sieciowych
         self.conns: dict[str, TabletConn] = {}
         self.status: dict[str, dict] = {}        # tid -> ostatni status tabletu
         self.offline_since: dict[str, float] = {}
@@ -197,6 +199,7 @@ class Center:
             old = self.conns.pop(t["id"], None)
             if old:
                 old.close()
+                await self._send_games(self.lobby.drop(t["id"]))
             conn = TabletConn(t["id"], t["name"], ip, reader, writer, hello)
             self.conns[t["id"]] = conn
             self.offline_since.pop(t["id"], None)
@@ -224,6 +227,7 @@ class Center:
         finally:
             if conn and self.conns.get(conn.tid) is conn:
                 del self.conns[conn.tid]
+                await self._send_games(self.lobby.drop(conn.tid))
                 self.offline_since[conn.tid] = time.monotonic()
                 _LOG.info("Tablet %s rozłączony", conn.name)
                 self.publish(conn.tid)
@@ -277,7 +281,17 @@ class Center:
                                           to=header.get("to"), exclude=conn.tid)
             await conn.send({"type": "result", "req": req, **report})
         elif kind == "game":
+            msg = header.get("msg")
+            if isinstance(msg, dict) and msg.get("type") == "leave":
+                self.lobby.left(msg.get("session"))
             await self._relay_game(conn, header)
+        elif kind == "game_request":
+            await self._send_games(self.lobby.request(conn.tid, conn.name, str(header.get("game") or ""),
+                                                      str(header.get("nick") or "")[:40]))
+        elif kind == "game_side":
+            await self._send_games(self.lobby.side(conn.tid, str(header.get("game")), header.get("side")))
+        elif kind == "game_cancel":
+            await self._send_games(self.lobby.cancel(conn.tid, str(header.get("game") or "") or None))
         else:
             _LOG.debug("Tablet %s: nieznany typ %s", conn.name, kind)
 
@@ -295,6 +309,18 @@ class Center:
         return out
 
     # --- gry ---------------------------------------------------------------------------------
+    async def _send_games(self, frames: list):
+        """Ramki z kolejki graczy (games.GameLobby): [(id tabletu, ramka)]."""
+        for tid, frame in frames:
+            conn = self.conns.get(tid)
+            if conn is None:
+                continue
+            try:
+                await conn.send(frame)
+                _LOG.info("Gra: %s -> %s %s", frame["type"], conn.name, frame.get("game", ""))
+            except Exception as e:      # noqa: BLE001
+                _LOG.warning("Gra: nie dostarczono do %s: %s", conn.name, e)
+
     async def _relay_game(self, conn: TabletConn, header: dict):
         msg = {**header, "from": conn.name}
         to = header.get("to")

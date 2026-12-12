@@ -17,7 +17,9 @@ Tablet -> centrum:
     get     {screen | entities, req}                 odpowiedź: data {screen, req, states}
     voice   {to?, mime} + bajty nagrania              wiadomość głosowa do innych tabletów
     text    {to?, text}                              komunikat tekstowy (centrum: mowa)
-    game    {to, game, session, kind, ...}           gra przez sieć - przekazywana dalej
+    game    {to, msg {type: move|leave, session}}    ruch w grze - przekazywany drugiemu graczowi
+    game_request, game_side, game_cancel             dobieranie graczy (opis: games.py); odpowiedzi:
+                                                     game_wait, game_start
     tablets                                          odpowiedź: tablets {list}
 Centrum -> tablet:
     welcome {tablet, center {ntp_server}, tablets}, pong, data, tablets,

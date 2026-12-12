@@ -1,6 +1,6 @@
 """Test kodu tabletu z centrum: VoiceLink i CenterLink z ../ha_kiosk (kiosk/voice.py,
-kiosk/center.py) oraz GameNet z ../ha_kiosk_dzieci łączą się z centrum uruchomionym w tym
-procesie; drugi tablet symulowany (adres 127.0.0.3). Prawdziwy HA (HA_URL, HA_TOKEN).
+kiosk/center.py) łączą się z centrum uruchomionym w tym procesie (gry: test_games_net.py);
+drugi tablet symulowany (adres 127.0.0.3). Prawdziwy HA (HA_URL, HA_TOKEN).
 Wynik: CLIENT_OK albo CLIENT_FAIL.
 """
 import asyncio
@@ -66,7 +66,6 @@ def main():
     center = run(start_center())
 
     from kiosk import voice
-    from dzieci.games.net import GameNet
     got = []
     vl = voice.VoiceLink(SETTINGS, "Tablet Test", CACHE, lambda info, path: got.append((info, path)))
     vl.start()
@@ -103,24 +102,7 @@ def main():
     check(wait(lambda: got, 60) and got[-1][0].get("text") == "Próba komunikatu"
           and Path(got[-1][1]).stat().st_size > 1000, "VoiceLink: komunikat z mową z centrum")
 
-    # 4. gra przez centrum: zaproszenie z B, przyjęcie przez GameNet, ruch
-    events = []
-    net = GameNet(SETTINGS, "Tablet Test", events.append, center=vl.center)
-    run(b.send({"type": "game", "to": "*", "msg": {"type": "invite", "game": "chess", "session": "s9"}}))
-    check(wait(lambda: events), "GameNet: zaproszenie przez centrum")
-    if events:
-        check(events[0]["type"] == "invite" and events[0]["from"] == "Test B", f"zaproszenie: {events[0]}")
-        net.accept(events[0])
-        g = run(b.recv_type("game"))
-        check(g and g[0]["msg"]["type"] == "accept" and g[0]["msg"]["to"] == "Test B"
-              and g[0]["from"] == "Tablet Test", f"B dostał accept: {g and g[0]}")
-        run(b.send({"type": "game", "to": "Tablet Test", "msg": {"type": "move", "game": "chess",
-                                                                 "session": "s9", "to": "Tablet Test",
-                                                                 "seq": 1, "move": [6, 4, 4, 4]}}))
-        check(wait(lambda: len(events) > 1) and net.mine(events[-1]), "ruch B dotarł i należy do partii")
-
     vl.stop()
-    net.stop()
     run(center.stop())
     shutil.rmtree(DATA, ignore_errors=True)
     shutil.rmtree(CACHE, ignore_errors=True)
